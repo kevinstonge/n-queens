@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Interactive N-Queens solver and visualizer — explore solutions, attack rays, and watch backtracking algorithms step by step." />
+  <meta name="theme-color" content="#1e293b" />
+  <title>N-Queens Solver &amp; Visualizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            board: {
+              light: '#f0d9b5',
+              dark: '#b58863',
+              lightHover: '#f5e6c8',
+              darkHover: '#c49a72',
+            },
+            queen: { DEFAULT: '#d4a017', stroke: '#3d2914' },
+            accent: { DEFAULT: '#0ea5e9', soft: 'rgba(14,165,233,0.15)' },
+            danger: { ray: 'rgba(220,50,50,0.55)', rayFaint: 'rgba(220,50,50,0.22)' },
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          minHeight: { touch: '44px' },
+          minWidth: { touch: '44px' },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --sq-light: #f0d9b5;
+      --sq-dark: #b58863;
+      --queen-fill: #ffd700;
+      --queen-stroke: #3d2914;
+      --ray: rgba(220, 50, 50, 0.55);
+      --ray-faint: rgba(220, 50, 50, 0.2);
+      --trying: rgba(14, 165, 233, 0.45);
+      --conflict: rgba(239, 68, 68, 0.5);
+      --safe: rgba(34, 197, 94, 0.4);
+    }
+    .dark {
+      --sq-light: #4a5568;
+      --sq-dark: #2d3748;
+      --queen-fill: #fbbf24;
+      --queen-stroke: #1a202c;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: Inter, system-ui, sans-serif; }
+    .board-wrap {
+      width: min(92vw, 520px);
+      max-width: 100%;
+      margin-inline: auto;
+      touch-action: manipulation;
+    }
+    @media (min-width: 768px) {
+      .board-wrap { width: min(70vw, 560px); }
+    }
+    @media (min-width: 1024px) {
+      .board-wrap { width: min(50vw, 600px); }
+    }
+    #board-svg { width: 100%; height: auto; display: block; border-radius: 0.5rem; box-shadow: 0 4px 24px rgba(0,0,0,0.12); user-select: none; }
+    .dark #board-svg { box-shadow: 0 4px 28px rgba(0,0,0,0.4); }
+    .queen-hit { cursor: pointer; }
+    .queen-hit:focus { outline: none; }
+    .queen-hit:focus-visible .queen-focus-ring { opacity: 1; }
+    .btn-touch {
+      min-height: 44px;
+      min-width: 44px;
+      touch-action: manipulation;
+    }
+    .tab-active {
+      background: rgb(14 165 233);
+      color: white;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    }
+    .dark .tab-active { background: rgb(14 165 233); }
+    .log-panel {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.75rem;
+      line-height: 1.45;
+    }
+    .toast {
+      animation: toast-in 0.25s ease-out;
+    }
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .details-panel summary { list-style: none; }
+    .details-panel summary::-webkit-details-marker { display: none; }
+    .sr-only-focusable:not(:focus):not(:focus-within) {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+    }
+    /* Custom range */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: #cbd5e1;
+    }
+    .dark input[type="range"] { background: #475569; }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #0ea5e9; cursor: pointer; border: 2px solid white;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+    }
+    /* Chip buttons */
+    .chip {
+      min-height: 40px;
+      padding: 0.4rem 0.85rem;
+      border-radius: 999px;
+      font-weight: 500;
+      font-size: 0.875rem;
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    .chip-active {
+      background: #0ea5e9;
+      color: white;
+      box-shadow: 0 1px 4px rgba(14,165,233,0.4);
+    }
+  </style>
+</head>
+<body class="h-full bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100 transition-colors duration-200">
+  <a href="#main" class="sr-only-focusable fixed top-2 left-2 z-50 bg-sky-500 text-white px-3 py-2 rounded-lg">Skip to main content</a>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-700/80 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="text-2xl leading-none" aria-hidden="true">♛</span>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">N-Queens</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Solver &amp; Visualizer</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button type="button" id="btn-about" class="btn-touch inline-flex items-center justify-center rounded-xl px-3 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" aria-expanded="false" aria-controls="about-panel" title="About N-Queens">
+          <span class="sr-only sm:not-sr-only sm:inline">About</span>
+          <span class="sm:hidden text-lg" aria-hidden="true">?</span>
+        </button>
+        <button type="button" id="btn-theme" class="btn-touch inline-flex items-center justify-center rounded-xl px-3 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Toggle dark mode" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">🌙</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- About panel -->
+  <div id="about-panel" class="hidden border-b border-slate-200 dark:border-slate-700 bg-sky-50 dark:bg-slate-800/80" role="region" aria-label="About N-Queens">
+    <div class="max-w-6xl mx-auto px-4 py-4 text-sm leading-relaxed space-y-2">
+      <h2 class="font-semibold text-base">The N-Queens Problem</h2>
+      <p>Place <strong>n</strong> queens on an <strong>n×n</strong> chessboard so that no two queens attack each other. Queens attack any number of squares along a row, column, or diagonal — so each row, column, and both diagonal directions can contain at most one queen.</p>
+      <p><strong>Solvability:</strong> Solutions exist for <em>n = 1</em> and all <em>n ≥ 4</em>. There are no solutions for <em>n = 2</em> or <em>n = 3</em>. The classic puzzle is <em>n = 8</em> (92 solutions; 12 unique under rotation/reflection).</p>
+      <p><strong>How to use:</strong> Choose board size, find solutions, navigate them, tap a queen to see its attack rays (they never hit another queen on a valid solution). Switch to <em>Watch Algorithm</em> to see backtracking place and remove queens step by step.</p>
+      <button type="button" id="btn-about-close" class="mt-1 text-sky-600 dark:text-sky-400 font-medium hover:underline">Close</button>
+    </div>
+  </div>
+
+  <main id="main" class="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
+    <!-- Mode tabs -->
+    <div class="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="App mode">
+      <button type="button" role="tab" id="tab-solutions" class="btn-touch chip tab-active" aria-selected="true" data-mode="solutions">Solutions</button>
+      <button type="button" role="tab" id="tab-watch" class="btn-touch chip bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200" aria-selected="false" data-mode="watch">Watch Algorithm</button>
+    </div>
+
+    <div class="grid lg:grid-cols-[1fr_minmax(280px,360px)] gap-5 lg:gap-8 items-start">
+      <!-- Left: board + navigator -->
+      <section class="space-y-4" aria-label="Chessboard">
+        <!-- n selector -->
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <label for="n-slider" class="text-sm font-semibold">Board size <span class="text-sky-600 dark:text-sky-400">n = <span id="n-display">8</span></span></label>
+            <span id="n-warning" class="text-xs text-amber-600 dark:text-amber-400 hidden" role="status"></span>
+          </div>
+          <input type="range" id="n-slider" min="1" max="15" value="8" class="w-full mb-3" aria-valuemin="1" aria-valuemax="15" aria-valuenow="8" aria-label="Board size n" />
+          <div class="flex flex-wrap gap-1.5" id="n-chips" role="group" aria-label="Common board sizes">
+            <!-- filled by JS -->
+          </div>
+        </div>
+
+        <!-- Board -->
+        <div class="board-wrap relative">
+          <div id="board-container" class="relative">
+            <!-- SVG injected here -->
+          </div>
+          <p id="board-live" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+          <div id="loading-overlay" class="hidden absolute inset-0 bg-white/70 dark:bg-slate-900/70 rounded-lg flex items-center justify-center z-10">
+            <div class="flex flex-col items-center gap-2">
+              <div class="w-8 h-8 border-3 border-sky-500 border-t-transparent rounded-full animate-spin" style="border-width:3px"></div>
+              <span class="text-sm font-medium">Solving…</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Solution navigator (solutions mode) -->
+        <div id="nav-panel" class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" id="btn-prev" class="btn-touch flex-1 sm:flex-none inline-flex items-center justify-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold text-sm px-4" aria-label="Previous solution">
+              ← Prev
+            </button>
+            <p id="solution-counter" class="text-sm font-semibold text-center flex-1 tabular-nums" aria-live="polite">—</p>
+            <button type="button" id="btn-next" class="btn-touch flex-1 sm:flex-none inline-flex items-center justify-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-semibold text-sm px-4" aria-label="Next solution">
+              Next →
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="jump-select" class="text-xs font-medium text-slate-500 dark:text-slate-400">Jump to</label>
+            <select id="jump-select" class="btn-touch flex-1 min-w-[8rem] rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-sm" aria-label="Jump to solution number">
+              <option value="">—</option>
+            </select>
+            <button type="button" id="btn-random" class="btn-touch rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-medium text-sm px-4">Random</button>
+          </div>
+          <p id="positions-text" class="text-xs text-slate-500 dark:text-slate-400 font-mono break-all"></p>
+        </div>
+
+        <!-- Viz controls (watch mode) -->
+        <div id="viz-panel" class="hidden bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4 space-y-3">
+          <div class="flex flex-wrap gap-2 justify-center">
+            <button type="button" id="btn-viz-reset" class="btn-touch rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-medium text-sm px-3" aria-label="Reset visualization">Reset</button>
+            <button type="button" id="btn-viz-back" class="btn-touch rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-medium text-sm px-3" aria-label="Step back">⏮ Step</button>
+            <button type="button" id="btn-viz-play" class="btn-touch rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm px-5" aria-label="Play or pause">▶ Play</button>
+            <button type="button" id="btn-viz-step" class="btn-touch rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-medium text-sm px-3" aria-label="Step forward">Step ⏭</button>
+          </div>
+          <div>
+            <label for="speed-slider" class="text-xs font-medium text-slate-500 dark:text-slate-400 flex justify-between">
+              <span>Speed</span>
+              <span id="speed-label">Normal</span>
+            </label>
+            <input type="range" id="speed-slider" min="0" max="4" value="2" class="w-full mt-1" aria-label="Animation speed" />
+          </div>
+          <p id="viz-status" class="text-sm text-center font-medium text-slate-600 dark:text-slate-300" aria-live="polite">Ready — press Play or Step</p>
+        </div>
+      </section>
+
+      <!-- Right: controls & info -->
+      <aside class="space-y-4" aria-label="Controls and info">
+        <!-- Actions -->
+        <div id="actions-panel" class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4 space-y-3">
+          <h2 class="text-sm font-semibold">Actions</h2>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-find-one" class="btn-touch rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-medium text-sm px-3 col-span-1">Find one</button>
+            <button type="button" id="btn-find-all" class="btn-touch rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-3 col-span-1">Find all</button>
+            <button type="button" id="btn-reset" class="btn-touch rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-medium text-sm px-3 col-span-2">Clear board</button>
+          </div>
+          <div>
+            <label for="algo-select" class="text-xs font-medium text-slate-500 dark:text-slate-400">Algorithm</label>
+            <select id="algo-select" class="btn-touch mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-sm">
+              <option value="bitmask">Bitmask optimized (default)</option>
+              <option value="classic">Classic backtracking</option>
+            </select>
+            <p id="algo-desc" class="mt-1.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Uses bitmasks for columns and both diagonals — O(1) safety checks. Fast and elegant.</p>
+          </div>
+        </div>
+
+        <!-- Display options -->
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4 space-y-3">
+          <h2 class="text-sm font-semibold">Display</h2>
+          <label class="flex items-center gap-3 cursor-pointer min-h-[44px]">
+            <input type="checkbox" id="toggle-rays" class="w-4 h-4 rounded accent-sky-500" />
+            <span class="text-sm">Show all attack rays</span>
+          </label>
+          <label class="flex items-center gap-3 cursor-pointer min-h-[44px]">
+            <input type="checkbox" id="toggle-labels" class="w-4 h-4 rounded accent-sky-500" checked />
+            <span class="text-sm">Row / column labels</span>
+          </label>
+          <label class="flex items-center gap-3 cursor-pointer min-h-[44px]">
+            <input type="checkbox" id="toggle-fundamentals" class="w-4 h-4 rounded accent-sky-500" />
+            <span class="text-sm">Fundamental solutions only</span>
+          </label>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Tap or hover a queen to highlight its attack rays. Tap again to clear.</p>
+        </div>
+
+        <!-- Stats -->
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4 space-y-1.5">
+          <h2 class="text-sm font-semibold mb-2">Stats</h2>
+          <p class="text-sm flex justify-between gap-2"><span class="text-slate-500 dark:text-slate-400">Solutions</span><span id="stat-count" class="font-mono font-medium tabular-nums">—</span></p>
+          <p class="text-sm flex justify-between gap-2"><span class="text-slate-500 dark:text-slate-400">Compute time</span><span id="stat-time" class="font-mono font-medium tabular-nums">—</span></p>
+          <p class="text-sm flex justify-between gap-2"><span class="text-slate-500 dark:text-slate-400">Backtracks (viz)</span><span id="stat-backtracks" class="font-mono font-medium tabular-nums">—</span></p>
+        </div>
+
+        <!-- Share / export -->
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4 space-y-2">
+          <h2 class="text-sm font-semibold">Share &amp; export</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
+            <button type="button" id="btn-copy" class="btn-touch rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-medium text-sm px-3">Copy positions</button>
+            <button type="button" id="btn-share" class="btn-touch rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-medium text-sm px-3">Copy share link</button>
+            <button type="button" id="btn-export" class="btn-touch rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 font-medium text-sm px-3">Download SVG</button>
+          </div>
+        </div>
+
+        <!-- Solver log (watch mode) -->
+        <div id="log-section" class="hidden bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4">
+          <h2 class="text-sm font-semibold mb-2">Solver log</h2>
+          <div id="solver-log" class="log-panel h-48 overflow-y-auto rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2 text-slate-600 dark:text-slate-300" role="log" aria-live="off" aria-relevant="additions"></div>
+        </div>
+
+        <!-- Keyboard help -->
+        <details class="details-panel bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3 sm:p-4">
+          <summary class="text-sm font-semibold cursor-pointer min-h-[44px] flex items-center">Keyboard shortcuts</summary>
+          <ul class="mt-2 text-xs text-slate-500 dark:text-slate-400 space-y-1 list-disc pl-4">
+            <li><kbd class="font-mono bg-slate-100 dark:bg-slate-700 px-1 rounded">←</kbd> / <kbd class="font-mono bg-slate-100 dark:bg-slate-700 px-1 rounded">→</kbd> Previous / next solution</li>
+            <li><kbd class="font-mono bg-slate-100 dark:bg-slate-700 px-1 rounded">Space</kbd> Play / pause (Watch mode)</li>
+            <li><kbd class="font-mono bg-slate-100 dark:bg-slate-700 px-1 rounded">Esc</kbd> Clear queen highlight</li>
+            <li><kbd class="font-mono bg-slate-100 dark:bg-slate-700 px-1 rounded">R</kbd> Random solution</li>
+          </ul>
+        </details>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-4 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+    N-Queens Solver &amp; Visualizer · Backtracking algorithms in the browser · No server required
+  </footer>
+
+  <!-- Toast container -->
+  <div id="toast-root" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none w-[min(92vw,360px)]" aria-live="polite"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // ═══════════════════════════════════════════════════════════
+    // State
+    // ═══════════════════════════════════════════════════════════
+    const state = {
+      n: 8,
+      mode: 'solutions', // 'solutions' | 'watch'
+      algorithm: 'bitmask',
+      rawSolutions: [], // full list before fundamentals filter
+      solutions: [],
+      solutionIndex: 0,
+      showAllRays: false,
+      showLabels: true,
+      fundamentalsOnly: false,
+      selectedQueen: null, // sticky { row, col } from click/tap
+      hoverQueen: null, // temporary desktop hover
+      // viz
+      vizSteps: [],
+      vizIndex: -1,
+      isPlaying: false,
+      playTimer: null,
+      speedIndex: 2,
+      backtracks: 0,
+      // board placement for current view: array of col or -1 for empty row
+      board: [],
+      trying: null, // { row, col, kind: 'try'|'conflict'|'place' }
+    };
+
+    const SPEED_MS = [800, 450, 220, 90, 30];
+    const SPEED_LABELS = ['Slow', 'Relaxed', 'Normal', 'Fast', 'Turbo'];
+    const ALGO_DESC = {
+      bitmask: 'Uses bitmasks for columns and both diagonals — O(1) safety checks. Fast and elegant.',
+      classic: 'Array-based backtracking with explicit column/diagonal occupancy checks. Easier mental model for learning.',
+    };
+    const KNOWN_COUNTS = { 1: 1, 2: 0, 3: 0, 4: 2, 5: 10, 6: 4, 7: 40, 8: 92, 9: 352, 10: 724, 11: 2680, 12: 14200 };
+
+    // ═══════════════════════════════════════════════════════════
+    // DOM refs
+    // ═══════════════════════════════════════════════════════════
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      nSlider: $('n-slider'),
+      nDisplay: $('n-display'),
+      nChips: $('n-chips'),
+      nWarning: $('n-warning'),
+      boardContainer: $('board-container'),
+      boardLive: $('board-live'),
+      loading: $('loading-overlay'),
+      solutionCounter: $('solution-counter'),
+      jumpSelect: $('jump-select'),
+      positionsText: $('positions-text'),
+      navPanel: $('nav-panel'),
+      vizPanel: $('viz-panel'),
+      logSection: $('log-section'),
+      solverLog: $('solver-log'),
+      vizStatus: $('viz-status'),
+      speedSlider: $('speed-slider'),
+      speedLabel: $('speed-label'),
+      btnVizPlay: $('btn-viz-play'),
+      aboutPanel: $('about-panel'),
+      btnAbout: $('btn-about'),
+      themeIcon: $('theme-icon'),
+      algoSelect: $('algo-select'),
+      algoDesc: $('algo-desc'),
+      statCount: $('stat-count'),
+      statTime: $('stat-time'),
+      statBacktracks: $('stat-backtracks'),
+      toastRoot: $('toast-root'),
+      toggleRays: $('toggle-rays'),
+      toggleLabels: $('toggle-labels'),
+      toggleFundamentals: $('toggle-fundamentals'),
+      tabSolutions: $('tab-solutions'),
+      tabWatch: $('tab-watch'),
+    };
+
+    // ═══════════════════════════════════════════════════════════
+    // Solvers
+    // ═══════════════════════════════════════════════════════════
+
+    /** Bitmask solver — find all solutions as arrays of column indices per row */
+    function solveBitmaskAll(n) {
+      const solutions = [];
+      const board = new Array(n);
+      const dfs = (row, cols, d1, d2) => {
+        if (row === n) {
+          solutions.push(board.slice());
+          return;
+        }
+        let available = (~(cols | d1 | d2)) & ((1 << n) - 1);
+        while (available) {
+          const bit = available & -available;
+          available -= bit;
+          const col = Math.log2(bit) | 0;
+          board[row] = col;
+          dfs(row + 1, cols | bit, (d1 | bit) << 1, (d2 | bit) >> 1);
+        }
+      };
+      dfs(0, 0, 0, 0);
+      return solutions;
+    }
+
+    function solveBitmaskOne(n) {
+      const board = new Array(n);
+      let found = null;
+      const dfs = (row, cols, d1, d2) => {
+        if (found) return;
+        if (row === n) {
+          found = board.slice();
+          return;
+        }
+        let available = (~(cols | d1 | d2)) & ((1 << n) - 1);
+        while (available && !found) {
+          const bit = available & -available;
+          available -= bit;
+          const col = Math.log2(bit) | 0;
+          board[row] = col;
+          dfs(row + 1, cols | bit, (d1 | bit) << 1, (d2 | bit) >> 1);
+        }
+      };
+      dfs(0, 0, 0, 0);
+      return found;
+    }
+
+    /** Classic array-based solver */
+    function solveClassicAll(n) {
+      const solutions = [];
+      const board = new Array(n).fill(-1);
+      const colUsed = new Array(n).fill(false);
+      const d1 = new Array(2 * n).fill(false); // row - col + n
+      const d2 = new Array(2 * n).fill(false); // row + col
+      const dfs = (row) => {
+        if (row === n) {
+          solutions.push(board.slice());
+          return;
+        }
+        for (let col = 0; col < n; col++) {
+          if (colUsed[col] || d1[row - col + n] || d2[row + col]) continue;
+          board[row] = col;
+          colUsed[col] = d1[row - col + n] = d2[row + col] = true;
+          dfs(row + 1);
+          colUsed[col] = d1[row - col + n] = d2[row + col] = false;
+          board[row] = -1;
+        }
+      };
+      dfs(0);
+      return solutions;
+    }
+
+    function solveClassicOne(n) {
+      const board = new Array(n).fill(-1);
+      const colUsed = new Array(n).fill(false);
+      const d1 = new Array(2 * n).fill(false);
+      const d2 = new Array(2 * n).fill(false);
+      let found = null;
+      const dfs = (row) => {
+        if (found) return;
+        if (row === n) {
+          found = board.slice();
+          return;
+        }
+        for (let col = 0; col < n; col++) {
+          if (colUsed[col] || d1[row - col + n] || d2[row + col]) continue;
+          board[row] = col;
+          colUsed[col] = d1[row - col + n] = d2[row + col] = true;
+          dfs(row + 1);
+          if (found) return;
+          colUsed[col] = d1[row - col + n] = d2[row + col] = false;
+          board[row] = -1;
+        }
+      };
+      dfs(0);
+      return found;
+    }
+
+    /**
+     * Instrumented solver: returns array of step objects for visualization.
+     * step: { type, row, col, board, depth, message }
+     * type: 'try' | 'place' | 'backtrack' | 'reject' | 'solution'
+     */
+    function instrumentedSolve(n, algorithm) {
+      const steps = [];
+      const board = new Array(n).fill(-1);
+      let backtracks = 0;
+
+      if (algorithm === 'bitmask') {
+        const dfs = (row, cols, d1, d2) => {
+          if (row === n) {
+            steps.push({ type: 'solution', row: n - 1, col: board[n - 1], board: board.slice(), depth: row, message: `Solution found: [${board.join(', ')}]` });
+            return true; // stop after first solution for viz
+          }
+          let available = (~(cols | d1 | d2)) & ((1 << n) - 1);
+          if (!available) {
+            steps.push({ type: 'backtrack', row, col: -1, board: board.slice(), depth: row, message: `Row ${row}: no safe columns — backtrack` });
+            backtracks++;
+          }
+          while (available) {
+            const bit = available & -available;
+            available -= bit;
+            const col = Math.log2(bit) | 0;
+            steps.push({ type: 'try', row, col, board: board.slice(), depth: row, message: `Try row ${row}, col ${col}` });
+            board[row] = col;
+            steps.push({ type: 'place', row, col, board: board.slice(), depth: row, message: `Place queen at (${row}, ${col})` });
+            const done = dfs(row + 1, cols | bit, (d1 | bit) << 1, (d2 | bit) >> 1);
+            if (done) return true;
+            board[row] = -1;
+            steps.push({ type: 'backtrack', row, col, board: board.slice(), depth: row, message: `Backtrack from (${row}, ${col})` });
+            backtracks++;
+          }
+          return false;
+        };
+        dfs(0, 0, 0, 0);
+      } else {
+        const colUsed = new Array(n).fill(false);
+        const diag1 = new Array(2 * n).fill(false);
+        const diag2 = new Array(2 * n).fill(false);
+        const dfs = (row) => {
+          if (row === n) {
+            steps.push({ type: 'solution', row: n - 1, col: board[n - 1], board: board.slice(), depth: row, message: `Solution found: [${board.join(', ')}]` });
+            return true;
+          }
+          let any = false;
+          for (let col = 0; col < n; col++) {
+            steps.push({ type: 'try', row, col, board: board.slice(), depth: row, message: `Try row ${row}, col ${col}` });
+            if (colUsed[col] || diag1[row - col + n] || diag2[row + col]) {
+              steps.push({ type: 'reject', row, col, board: board.slice(), depth: row, message: `Reject (${row}, ${col}) — conflict` });
+              continue;
+            }
+            any = true;
+            board[row] = col;
+            colUsed[col] = diag1[row - col + n] = diag2[row + col] = true;
+            steps.push({ type: 'place', row, col, board: board.slice(), depth: row, message: `Place queen at (${row}, ${col})` });
+            if (dfs(row + 1)) return true;
+            colUsed[col] = diag1[row - col + n] = diag2[row + col] = false;
+            board[row] = -1;
+            steps.push({ type: 'backtrack', row, col, board: board.slice(), depth: row, message: `Backtrack from (${row}, ${col})` });
+            backtracks++;
+          }
+          if (!any) {
+            steps.push({ type: 'backtrack', row, col: -1, board: board.slice(), depth: row, message: `Row ${row}: all columns rejected` });
+            backtracks++;
+          }
+          return false;
+        };
+        dfs(0);
+      }
+
+      return { steps, backtracks };
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // Fundamental solutions (unique under rotation/reflection)
+    // ═══════════════════════════════════════════════════════════
+    function normalizeSolution(sol) {
+      return sol.join(',');
+    }
+
+    function rotationsAndReflections(sol, n) {
+      const variants = new Set();
+      // sol[row] = col
+      const forms = [];
+      // identity
+      forms.push(sol.slice());
+      // rotate 90 CW: (r,c) -> (c, n-1-r) so new[c] = n-1-r where sol[r]=c
+      let cur = sol.slice();
+      for (let k = 0; k < 3; k++) {
+        const next = new Array(n);
+        for (let r = 0; r < n; r++) {
+          const c = cur[r];
+          next[c] = n - 1 - r;
+        }
+        cur = next;
+        forms.push(cur.slice());
+      }
+      // reflections of each rotation
+      const all = [];
+      for (const f of forms) {
+        all.push(f);
+        // vertical flip: row r -> n-1-r
+        const vf = new Array(n);
+        for (let r = 0; r < n; r++) vf[n - 1 - r] = f[r];
+        all.push(vf);
+        // horizontal flip: col c -> n-1-c
+        all.push(f.map((c) => n - 1 - c));
+        // both (180 of reflection)
+        const hf = f.map((c) => n - 1 - c);
+        const both = new Array(n);
+        for (let r = 0; r < n; r++) both[n - 1 - r] = hf[r];
+        all.push(both);
+      }
+      // Also board transpose-style already covered by rotations+reflections for queens
+      for (const a of all) variants.add(normalizeSolution(a));
+      return variants;
+    }
+
+    function filterFundamentals(solutions, n) {
+      const seen = new Set();
+      const result = [];
+      for (const sol of solutions) {
+        const key = normalizeSolution(sol);
+        if (seen.has(key)) continue;
+        result.push(sol);
+        for (const v of rotationsAndReflections(sol, n)) seen.add(v);
+      }
+      return result;
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // SVG Board Renderer
+    // ═══════════════════════════════════════════════════════════
+    // Clean chess-queen silhouette (viewBox 0 0 24 24)
+    const QUEEN_PATH =
+      'M6 3.5a1.25 1.25 0 1 1 2.5 0 1.25 1.25 0 0 1-2.5 0zm4.75 0a1.25 1.25 0 1 1 2.5 0 1.25 1.25 0 0 1-2.5 0zM15.5 3.5a1.25 1.25 0 1 1 2.5 0 1.25 1.25 0 0 1-2.5 0zM4.2 9.2l1.9-4.2.9 2.4L9 5.2l1.2 3.2L12 4.8l1.8 3.6L15 5.2l1.9 2.2.9-2.4 1.9 4.2-1.3.6H5.5l-1.3-.6zM6 11h12l-.7 2.2H6.7L6 11zm.9 3.4h10.2l-.6 5.4H7.5l-.6-5.4zM7 20.8h10v1.4H7v-1.4z';
+
+    function renderBoard() {
+      const n = state.n;
+      const labelPad = state.showLabels ? 1.1 : 0;
+      const size = n + labelPad;
+      const viewMin = -labelPad;
+      const board = state.board;
+      const trying = state.trying;
+
+      let svg = '';
+      svg += `<svg id="board-svg" viewBox="${viewMin} ${viewMin} ${size} ${size}" role="img" aria-label="${n} by ${n} chessboard with queens">`;
+      svg += `<defs>
+        <symbol id="queen-icon" viewBox="0 0 24 24">
+          <path d="${QUEEN_PATH}" fill="var(--queen-fill)" stroke="var(--queen-stroke)" stroke-width="0.9" stroke-linejoin="round"/>
+        </symbol>
+      </defs>`;
+
+      // squares
+      svg += '<g id="squares">';
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const light = (r + c) % 2 === 0;
+          const fill = light ? 'var(--sq-light)' : 'var(--sq-dark)';
+          svg += `<rect x="${c}" y="${r}" width="1" height="1" fill="${fill}" data-row="${r}" data-col="${c}" class="square"/>`;
+        }
+      }
+      svg += '</g>';
+
+      // trying highlight
+      if (trying && trying.col >= 0) {
+        const color =
+          trying.kind === 'conflict' || trying.kind === 'reject'
+            ? 'var(--conflict)'
+            : trying.kind === 'place'
+              ? 'var(--safe)'
+              : 'var(--trying)';
+        svg += `<rect x="${trying.col}" y="${trying.row}" width="1" height="1" fill="${color}" pointer-events="none" class="try-highlight"/>`;
+      }
+
+      // labels
+      if (state.showLabels) {
+        svg += '<g id="labels" font-size="0.35" text-anchor="middle" dominant-baseline="central" fill="currentColor" opacity="0.55" style="font-family:Inter,system-ui,sans-serif">';
+        for (let i = 0; i < n; i++) {
+          const colLabel = n <= 8 ? String.fromCharCode(97 + i) : String(i + 1);
+          svg += `<text x="${i + 0.5}" y="${-0.45}">${colLabel}</text>`;
+          svg += `<text x="${-0.45}" y="${i + 0.5}">${i + 1}</text>`;
+        }
+        svg += '</g>';
+      }
+
+      // attack rays layer
+      svg += '<g id="attack-lines" pointer-events="none"></g>';
+
+      // queens
+      svg += '<g id="queens">';
+      for (let r = 0; r < n; r++) {
+        const c = board[r];
+        if (c == null || c < 0) continue;
+        const focusQueen = state.selectedQueen || state.hoverQueen;
+        const selected =
+          focusQueen && focusQueen.row === r && focusQueen.col === c;
+        const opacity = trying && trying.kind === 'try' && trying.row === r ? 0.5 : 1;
+        svg += `<g class="queen-hit" data-row="${r}" data-col="${c}" tabindex="0" role="button" aria-label="Queen at row ${r + 1}, column ${c + 1}. Activate to show attack rays." transform="translate(${c},${r})" style="opacity:${opacity}">
+          <rect x="0" y="0" width="1" height="1" fill="transparent"/>
+          <circle class="queen-focus-ring" cx="0.5" cy="0.5" r="0.42" fill="none" stroke="#0ea5e9" stroke-width="0.06" opacity="${selected ? 1 : 0}"/>
+          <use href="#queen-icon" x="0.1" y="0.08" width="0.8" height="0.8"/>
+        </g>`;
+      }
+      // ghost trying queen
+      if (trying && trying.col >= 0 && (trying.kind === 'try' || trying.kind === 'reject')) {
+        svg += `<g pointer-events="none" opacity="0.45" transform="translate(${trying.col},${trying.row})">
+          <use href="#queen-icon" x="0.1" y="0.08" width="0.8" height="0.8"/>
+        </g>`;
+      }
+      svg += '</g>';
+
+      svg += '</svg>';
+      els.boardContainer.innerHTML = svg;
+
+      // attach queen listeners
+      els.boardContainer.querySelectorAll('.queen-hit').forEach((el) => {
+        const activate = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const row = +el.dataset.row;
+          const col = +el.dataset.col;
+          if (state.selectedQueen && state.selectedQueen.row === row && state.selectedQueen.col === col) {
+            state.selectedQueen = null;
+          } else {
+            state.selectedQueen = { row, col };
+          }
+          state.hoverQueen = null;
+          drawRays();
+        };
+        el.addEventListener('click', activate);
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            activate(e);
+          }
+        });
+        el.addEventListener('pointerenter', (e) => {
+          if (e.pointerType === 'mouse') {
+            state.hoverQueen = { row: +el.dataset.row, col: +el.dataset.col };
+            drawRays();
+          }
+        });
+        el.addEventListener('pointerleave', (e) => {
+          if (e.pointerType === 'mouse') {
+            state.hoverQueen = null;
+            drawRays();
+          }
+        });
+      });
+
+      // clear sticky selection on empty square click
+      const svgEl = $('board-svg');
+      if (svgEl) {
+        svgEl.addEventListener('click', (e) => {
+          if (e.target.classList.contains('square') || e.target === svgEl) {
+            state.selectedQueen = null;
+            state.hoverQueen = null;
+            drawRays();
+          }
+        });
+      }
+
+      drawRays();
+      updateBoardLive();
+    }
+
+    function drawRays() {
+      const g = document.getElementById('attack-lines');
+      if (!g) return;
+      g.innerHTML = '';
+      const n = state.n;
+      const board = state.board;
+      const focus = state.selectedQueen || state.hoverQueen;
+
+      // update focus rings without full re-render
+      els.boardContainer.querySelectorAll('.queen-hit').forEach((el) => {
+        const ring = el.querySelector('.queen-focus-ring');
+        if (!ring) return;
+        const on =
+          focus &&
+          +el.dataset.row === focus.row &&
+          +el.dataset.col === focus.col;
+        ring.setAttribute('opacity', on ? '1' : '0');
+      });
+
+      const dirs = [
+        [0, 1], [0, -1], [1, 0], [-1, 0],
+        [1, 1], [1, -1], [-1, 1], [-1, -1],
+      ];
+
+      function rayFrom(row, col, faint) {
+        const cx = col + 0.5;
+        const cy = row + 0.5;
+        const stroke = faint ? 'var(--ray-faint)' : 'var(--ray)';
+        const sw = faint ? 0.04 : 0.055;
+        for (const [dr, dc] of dirs) {
+          let r = row + dr;
+          let c = col + dc;
+          let endR = row;
+          let endC = col;
+          while (r >= 0 && r < n && c >= 0 && c < n) {
+            endR = r;
+            endC = c;
+            r += dr;
+            c += dc;
+          }
+          if (endR === row && endC === col) continue;
+          const x2 = endC + 0.5;
+          const y2 = endR + 0.5;
+          g.innerHTML += `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="0.12 0.08" stroke-linecap="round"/>`;
+        }
+      }
+
+      if (state.showAllRays) {
+        for (let r = 0; r < n; r++) {
+          const c = board[r];
+          if (c != null && c >= 0) rayFrom(r, c, true);
+        }
+      }
+      if (focus && board[focus.row] === focus.col) {
+        rayFrom(focus.row, focus.col, false);
+      }
+    }
+
+    function updateBoardLive() {
+      const n = state.n;
+      const placed = state.board.filter((c) => c != null && c >= 0).length;
+      if (placed === 0) {
+        els.boardLive.textContent = `Empty ${n} by ${n} board.`;
+      } else if (placed === n) {
+        els.boardLive.textContent = `${n} queens placed safely. Positions: columns [${state.board.join(', ')}].`;
+      } else {
+        els.boardLive.textContent = `${placed} of ${n} queens placed.`;
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // UI helpers
+    // ═══════════════════════════════════════════════════════════
+    function toast(msg, ms = 2800) {
+      const el = document.createElement('div');
+      el.className = 'toast pointer-events-auto rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium px-4 py-3 shadow-lg text-center';
+      el.textContent = msg;
+      els.toastRoot.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s';
+        setTimeout(() => el.remove(), 300);
+      }, ms);
+    }
+
+    function setLoading(on) {
+      els.loading.classList.toggle('hidden', !on);
+    }
+
+    function updateModeUI() {
+      const sol = state.mode === 'solutions';
+      els.tabSolutions.classList.toggle('tab-active', sol);
+      els.tabSolutions.classList.toggle('bg-slate-200', !sol);
+      els.tabSolutions.classList.toggle('dark:bg-slate-700', !sol);
+      els.tabWatch.classList.toggle('tab-active', !sol);
+      els.tabWatch.classList.toggle('bg-slate-200', sol);
+      els.tabWatch.classList.toggle('dark:bg-slate-700', sol);
+      els.tabSolutions.setAttribute('aria-selected', sol ? 'true' : 'false');
+      els.tabWatch.setAttribute('aria-selected', sol ? 'false' : 'true');
+      els.navPanel.classList.toggle('hidden', !sol);
+      els.vizPanel.classList.toggle('hidden', sol);
+      els.logSection.classList.toggle('hidden', sol);
+      $('actions-panel').classList.toggle('opacity-60', !sol);
+    }
+
+    function updateSolutionUI() {
+      const total = state.solutions.length;
+      const idx = state.solutionIndex;
+      if (total === 0) {
+        els.solutionCounter.textContent = state.n === 2 || state.n === 3
+          ? `No solutions for n=${state.n}`
+          : 'No solutions loaded';
+        els.jumpSelect.innerHTML = '<option value="">—</option>';
+        els.positionsText.textContent = '';
+        els.statCount.textContent = '0';
+      } else {
+        els.solutionCounter.textContent = `Solution ${idx + 1} of ${total}`;
+        let opts = '';
+        const maxOpts = 500;
+        if (total <= maxOpts) {
+          for (let i = 0; i < total; i++) {
+            opts += `<option value="${i}"${i === idx ? ' selected' : ''}>${i + 1}</option>`;
+          }
+        } else {
+          // for large lists, sample + current
+          opts += `<option value="${idx}" selected>${idx + 1}</option>`;
+          for (let i = 0; i < total; i += Math.ceil(total / 200)) {
+            if (i !== idx) opts += `<option value="${i}">${i + 1}</option>`;
+          }
+          if (idx !== total - 1) opts += `<option value="${total - 1}">${total}</option>`;
+        }
+        els.jumpSelect.innerHTML = opts;
+        const sol = state.solutions[idx];
+        els.positionsText.textContent = sol ? `Queens at columns: [${sol.join(', ')}]` : '';
+        els.statCount.textContent = total + (state.fundamentalsOnly ? ' (fundamental)' : '');
+      }
+    }
+
+    function showSolution(index) {
+      if (!state.solutions.length) {
+        state.board = new Array(state.n).fill(-1);
+        state.solutionIndex = 0;
+        state.selectedQueen = null;
+        state.hoverQueen = null;
+        state.trying = null;
+        renderBoard();
+        updateSolutionUI();
+        return;
+      }
+      state.solutionIndex = ((index % state.solutions.length) + state.solutions.length) % state.solutions.length;
+      state.board = state.solutions[state.solutionIndex].slice();
+      state.selectedQueen = null;
+      state.hoverQueen = null;
+      state.trying = null;
+      renderBoard();
+      updateSolutionUI();
+      syncHash();
+    }
+
+    function syncHash() {
+      if (state.mode !== 'solutions' || !state.solutions.length) return;
+      const hash = `#n=${state.n}&s=${state.solutionIndex}&algo=${state.algorithm}`;
+      if (location.hash !== hash) {
+        history.replaceState(null, '', hash);
+      }
+    }
+
+    function parseHash() {
+      const h = location.hash.replace(/^#/, '');
+      if (!h) return null;
+      const params = Object.fromEntries(h.split('&').map((p) => p.split('=')));
+      return {
+        n: params.n ? +params.n : null,
+        s: params.s != null ? +params.s : null,
+        algo: params.algo || null,
+      };
+    }
+
+    function buildNChips() {
+      const common = [4, 5, 6, 7, 8, 10, 12];
+      els.nChips.innerHTML = '';
+      for (const v of common) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip btn-touch ' + (v === state.n ? 'chip-active' : 'bg-slate-100 dark:bg-slate-700');
+        b.textContent = String(v);
+        b.setAttribute('aria-pressed', v === state.n ? 'true' : 'false');
+        b.addEventListener('click', () => setN(v));
+        els.nChips.appendChild(b);
+      }
+    }
+
+    function setN(n, opts = {}) {
+      n = Math.max(1, Math.min(15, n | 0));
+      state.n = n;
+      els.nSlider.value = n;
+      els.nSlider.setAttribute('aria-valuenow', n);
+      els.nDisplay.textContent = n;
+      buildNChips();
+
+      // warning
+      if (n > 12) {
+        els.nWarning.textContent = 'Large n: “Find all” may be slow';
+        els.nWarning.classList.remove('hidden');
+      } else if (n === 2 || n === 3) {
+        els.nWarning.textContent = 'No solutions exist for n=2,3';
+        els.nWarning.classList.remove('hidden');
+      } else {
+        els.nWarning.classList.add('hidden');
+      }
+
+      localStorage.setItem('nqueens-n', String(n));
+
+      if (state.mode === 'watch') {
+        prepareViz();
+        return;
+      }
+
+      if (opts.skipSolve) {
+        state.board = new Array(n).fill(-1);
+        state.solutions = [];
+        showSolution(0);
+        return;
+      }
+
+      // auto find all for small n, one for larger
+      if (n <= 11) {
+        findAll();
+      } else if (n <= 14) {
+        findOne();
+      } else {
+        findOne();
+        toast('n=15: showing one solution. “Find all” may take a while.');
+      }
+    }
+
+    function applySolutionFilter() {
+      if (state.fundamentalsOnly && state.rawSolutions.length) {
+        state.solutions = filterFundamentals(state.rawSolutions, state.n);
+      } else {
+        state.solutions = state.rawSolutions.slice();
+      }
+    }
+
+    function findOne() {
+      const n = state.n;
+      if (n === 2 || n === 3) {
+        state.rawSolutions = [];
+        state.solutions = [];
+        state.board = new Array(n).fill(-1);
+        els.statTime.textContent = '0 ms';
+        showSolution(0);
+        toast(`n=${n} has no solutions — each queen attacks every possible placement.`);
+        return;
+      }
+      setLoading(true);
+      // yield to paint loading
+      requestAnimationFrame(() => {
+        const t0 = performance.now();
+        const sol =
+          state.algorithm === 'bitmask' ? solveBitmaskOne(n) : solveClassicOne(n);
+        const ms = performance.now() - t0;
+        els.statTime.textContent = `${ms.toFixed(1)} ms`;
+        state.rawSolutions = sol ? [sol] : [];
+        applySolutionFilter();
+        setLoading(false);
+        showSolution(0);
+        if (sol) toast(`1 solution found in ${ms.toFixed(1)} ms`);
+        else toast('No solution found');
+      });
+    }
+
+    function findAll() {
+      const n = state.n;
+      if (n === 2 || n === 3) {
+        state.rawSolutions = [];
+        state.solutions = [];
+        state.board = new Array(n).fill(-1);
+        els.statTime.textContent = '0 ms';
+        showSolution(0);
+        toast(`n=${n} has no solutions.`);
+        return;
+      }
+      if (n >= 14) {
+        const ok = confirm(`Finding all solutions for n=${n} can take a long time and use memory. Continue?`);
+        if (!ok) return;
+      }
+      setLoading(true);
+      requestAnimationFrame(() => {
+        // second frame for paint
+        setTimeout(() => {
+          const t0 = performance.now();
+          const raw =
+            state.algorithm === 'bitmask' ? solveBitmaskAll(n) : solveClassicAll(n);
+          const ms = performance.now() - t0;
+          els.statTime.textContent = `${ms.toFixed(1)} ms`;
+          state.rawSolutions = raw;
+          applySolutionFilter();
+          setLoading(false);
+          showSolution(0);
+          const known = KNOWN_COUNTS[n];
+          let msg = `${state.solutions.length} solution${state.solutions.length === 1 ? '' : 's'} found in ${ms.toFixed(1)} ms`;
+          if (state.fundamentalsOnly) msg += ' (fundamentals)';
+          else if (known != null && raw.length !== known) msg += ` (expected ${known})`;
+          toast(msg);
+        }, 20);
+      });
+    }
+
+    function clearBoard() {
+      stopViz();
+      state.rawSolutions = [];
+      state.solutions = [];
+      state.solutionIndex = 0;
+      state.board = new Array(state.n).fill(-1);
+      state.selectedQueen = null;
+      state.hoverQueen = null;
+      state.trying = null;
+      state.vizSteps = [];
+      state.vizIndex = -1;
+      els.statCount.textContent = '—';
+      els.statTime.textContent = '—';
+      els.statBacktracks.textContent = '—';
+      els.solverLog.innerHTML = '';
+      renderBoard();
+      updateSolutionUI();
+      if (state.mode === 'watch') {
+        els.vizStatus.textContent = 'Board cleared — press Play or Step';
+      }
+      toast('Board cleared');
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // Visualization
+    // ═══════════════════════════════════════════════════════════
+    function stopViz() {
+      state.isPlaying = false;
+      if (state.playTimer) {
+        clearTimeout(state.playTimer);
+        state.playTimer = null;
+      }
+      els.btnVizPlay.textContent = '▶ Play';
+    }
+
+    function prepareViz() {
+      stopViz();
+      state.selectedQueen = null;
+      state.trying = null;
+      state.board = new Array(state.n).fill(-1);
+      if (state.n === 2 || state.n === 3) {
+        state.vizSteps = [];
+        state.vizIndex = -1;
+        els.solverLog.innerHTML = '';
+        els.vizStatus.textContent = `n=${state.n} has no solutions — backtracking will exhaust all branches.`;
+        els.statBacktracks.textContent = '—';
+        // still instrument to show failure
+      }
+      setLoading(true);
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const { steps, backtracks } = instrumentedSolve(state.n, state.algorithm);
+          state.vizSteps = steps;
+          state.vizIndex = -1;
+          state.backtracks = backtracks;
+          els.statBacktracks.textContent = String(backtracks);
+          els.solverLog.innerHTML = '';
+          setLoading(false);
+          renderBoard();
+          els.vizStatus.textContent = `Ready — ${steps.length} steps recorded. Press Play or Step.`;
+          appendLog(`Instrumented ${state.algorithm} solver: ${steps.length} steps, ${backtracks} backtracks.`);
+        }, 10);
+      });
+    }
+
+    function appendLog(msg, type) {
+      const line = document.createElement('div');
+      line.className =
+        type === 'solution'
+          ? 'text-emerald-600 dark:text-emerald-400'
+          : type === 'backtrack' || type === 'reject'
+            ? 'text-rose-600 dark:text-rose-400'
+            : type === 'place'
+              ? 'text-sky-600 dark:text-sky-400'
+              : '';
+      line.textContent = msg;
+      els.solverLog.appendChild(line);
+      els.solverLog.scrollTop = els.solverLog.scrollHeight;
+      // cap log DOM size
+      while (els.solverLog.children.length > 400) {
+        els.solverLog.removeChild(els.solverLog.firstChild);
+      }
+    }
+
+    function applyVizStep(index) {
+      if (index < 0 || index >= state.vizSteps.length) return;
+      const step = state.vizSteps[index];
+      state.vizIndex = index;
+      state.board = step.board.map((c) => (c == null ? -1 : c));
+      if (step.type === 'try' || step.type === 'reject') {
+        state.trying = { row: step.row, col: step.col, kind: step.type };
+      } else if (step.type === 'place') {
+        state.trying = { row: step.row, col: step.col, kind: 'place' };
+      } else if (step.type === 'solution') {
+        state.trying = null;
+      } else {
+        state.trying = null;
+      }
+      renderBoard();
+      appendLog(step.message, step.type);
+      els.vizStatus.textContent = `Step ${index + 1} / ${state.vizSteps.length}: ${step.type}`;
+      if (step.type === 'solution') {
+        stopViz();
+        els.vizStatus.textContent = `Done — solution found at step ${index + 1}`;
+        toast('Solution found!');
+      }
+    }
+
+    function vizStepForward() {
+      if (!state.vizSteps.length) {
+        prepareViz();
+        return;
+      }
+      if (state.vizIndex >= state.vizSteps.length - 1) {
+        stopViz();
+        els.vizStatus.textContent = 'End of steps';
+        return;
+      }
+      applyVizStep(state.vizIndex + 1);
+    }
+
+    function vizStepBack() {
+      if (state.vizIndex <= 0) {
+        state.vizIndex = -1;
+        state.board = new Array(state.n).fill(-1);
+        state.trying = null;
+        renderBoard();
+        els.vizStatus.textContent = 'At start';
+        return;
+      }
+      // re-apply previous by walking board from step
+      applyVizStep(state.vizIndex - 1);
+    }
+
+    function vizPlayToggle() {
+      if (state.isPlaying) {
+        stopViz();
+        els.vizStatus.textContent = 'Paused';
+        return;
+      }
+      if (!state.vizSteps.length) {
+        // wait for prepare then play
+        prepareViz();
+        // prepare is async — set flag to play after? simpler: user presses play again
+        toast('Preparing steps… press Play again in a moment');
+        return;
+      }
+      if (state.vizIndex >= state.vizSteps.length - 1) {
+        // restart
+        state.vizIndex = -1;
+        state.board = new Array(state.n).fill(-1);
+        els.solverLog.innerHTML = '';
+      }
+      state.isPlaying = true;
+      els.btnVizPlay.textContent = '⏸ Pause';
+      const tick = () => {
+        if (!state.isPlaying) return;
+        if (state.vizIndex >= state.vizSteps.length - 1) {
+          stopViz();
+          return;
+        }
+        applyVizStep(state.vizIndex + 1);
+        if (state.isPlaying && state.vizIndex < state.vizSteps.length - 1) {
+          state.playTimer = setTimeout(tick, SPEED_MS[state.speedIndex]);
+        } else {
+          stopViz();
+        }
+      };
+      state.playTimer = setTimeout(tick, SPEED_MS[state.speedIndex]);
+    }
+
+    function vizReset() {
+      stopViz();
+      state.vizIndex = -1;
+      state.board = new Array(state.n).fill(-1);
+      state.trying = null;
+      els.solverLog.innerHTML = '';
+      renderBoard();
+      if (state.vizSteps.length) {
+        els.vizStatus.textContent = `Reset — ${state.vizSteps.length} steps ready`;
+        appendLog('Visualization reset.');
+      } else {
+        prepareViz();
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // Theme
+    // ═══════════════════════════════════════════════════════════
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      els.themeIcon.textContent = dark ? '☀️' : '🌙';
+      localStorage.setItem('nqueens-theme', dark ? 'dark' : 'light');
+      // re-render board so CSS vars apply (they're on :root already)
+      if (els.boardContainer.querySelector('svg')) renderBoard();
+    }
+
+    function initTheme() {
+      const stored = localStorage.getItem('nqueens-theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      applyTheme(stored ? stored === 'dark' : prefersDark);
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // Export / share
+    // ═══════════════════════════════════════════════════════════
+    function copyPositions() {
+      if (!state.board.some((c) => c >= 0)) {
+        toast('No queens placed');
+        return;
+      }
+      const text = `n=${state.n} queens columns: [${state.board.join(', ')}]`;
+      navigator.clipboard.writeText(text).then(
+        () => toast('Positions copied'),
+        () => toast(text)
+      );
+    }
+
+    function copyShareLink() {
+      syncHash();
+      const url = location.href.split('#')[0] + location.hash;
+      navigator.clipboard.writeText(url).then(
+        () => toast('Share link copied'),
+        () => toast(url)
+      );
+    }
+
+    function downloadSvg() {
+      const svg = $('board-svg');
+      if (!svg) {
+        toast('No board to export');
+        return;
+      }
+      const clone = svg.cloneNode(true);
+      // inline colors for standalone file
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      style.textContent = `
+        :root, svg {
+          --sq-light: #f0d9b5; --sq-dark: #b58863;
+          --queen-fill: #ffd700; --queen-stroke: #3d2914;
+          --ray: rgba(220,50,50,0.55); --ray-faint: rgba(220,50,50,0.2);
+          --trying: rgba(14,165,233,0.45); --conflict: rgba(239,68,68,0.5); --safe: rgba(34,197,94,0.4);
+        }
+      `;
+      clone.insertBefore(style, clone.firstChild);
+      const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `nqueens-n${state.n}-s${state.solutionIndex + 1}.svg`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast('SVG downloaded');
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // Events
+    // ═══════════════════════════════════════════════════════════
+    function bindEvents() {
+      els.nSlider.addEventListener('input', () => {
+        els.nDisplay.textContent = els.nSlider.value;
+      });
+      els.nSlider.addEventListener('change', () => setN(+els.nSlider.value));
+
+      $('btn-find-one').addEventListener('click', () => {
+        if (state.mode === 'watch') {
+          toast('Switch to Solutions mode to find solutions');
+          return;
+        }
+        findOne();
+      });
+      $('btn-find-all').addEventListener('click', () => {
+        if (state.mode === 'watch') {
+          toast('Switch to Solutions mode to find solutions');
+          return;
+        }
+        findAll();
+      });
+      $('btn-reset').addEventListener('click', clearBoard);
+      $('btn-prev').addEventListener('click', () => showSolution(state.solutionIndex - 1));
+      $('btn-next').addEventListener('click', () => showSolution(state.solutionIndex + 1));
+      $('btn-random').addEventListener('click', () => {
+        if (!state.solutions.length) {
+          toast('No solutions to pick from');
+          return;
+        }
+        showSolution(Math.floor(Math.random() * state.solutions.length));
+      });
+      els.jumpSelect.addEventListener('change', () => {
+        const v = els.jumpSelect.value;
+        if (v !== '') showSolution(+v);
+      });
+
+      els.toggleRays.addEventListener('change', () => {
+        state.showAllRays = els.toggleRays.checked;
+        drawRays();
+      });
+      els.toggleLabels.addEventListener('change', () => {
+        state.showLabels = els.toggleLabels.checked;
+        renderBoard();
+      });
+      els.toggleFundamentals.addEventListener('change', () => {
+        state.fundamentalsOnly = els.toggleFundamentals.checked;
+        if (state.rawSolutions.length && state.mode === 'solutions') {
+          applySolutionFilter();
+          showSolution(0);
+          toast(
+            state.fundamentalsOnly
+              ? `${state.solutions.length} fundamental solution(s)`
+              : `${state.solutions.length} total solution(s)`
+          );
+        }
+      });
+
+      els.algoSelect.addEventListener('change', () => {
+        state.algorithm = els.algoSelect.value;
+        els.algoDesc.textContent = ALGO_DESC[state.algorithm];
+        localStorage.setItem('nqueens-algo', state.algorithm);
+        if (state.mode === 'watch') prepareViz();
+      });
+
+      els.tabSolutions.addEventListener('click', () => {
+        if (state.mode === 'solutions') return;
+        stopViz();
+        state.mode = 'solutions';
+        state.trying = null;
+        updateModeUI();
+        if (state.solutions.length) showSolution(state.solutionIndex);
+        else setN(state.n);
+      });
+      els.tabWatch.addEventListener('click', () => {
+        if (state.mode === 'watch') return;
+        state.mode = 'watch';
+        updateModeUI();
+        prepareViz();
+      });
+
+      $('btn-viz-play').addEventListener('click', vizPlayToggle);
+      $('btn-viz-step').addEventListener('click', () => {
+        stopViz();
+        vizStepForward();
+      });
+      $('btn-viz-back').addEventListener('click', () => {
+        stopViz();
+        vizStepBack();
+      });
+      $('btn-viz-reset').addEventListener('click', vizReset);
+      els.speedSlider.addEventListener('input', () => {
+        state.speedIndex = +els.speedSlider.value;
+        els.speedLabel.textContent = SPEED_LABELS[state.speedIndex];
+      });
+
+      els.btnAbout.addEventListener('click', () => {
+        const open = els.aboutPanel.classList.toggle('hidden') === false;
+        els.btnAbout.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      $('btn-about-close').addEventListener('click', () => {
+        els.aboutPanel.classList.add('hidden');
+        els.btnAbout.setAttribute('aria-expanded', 'false');
+      });
+
+      $('btn-theme').addEventListener('click', () => {
+        applyTheme(!document.documentElement.classList.contains('dark'));
+      });
+
+      $('btn-copy').addEventListener('click', copyPositions);
+      $('btn-share').addEventListener('click', copyShareLink);
+      $('btn-export').addEventListener('click', downloadSvg);
+
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        if (e.key === 'ArrowLeft' && state.mode === 'solutions') {
+          e.preventDefault();
+          showSolution(state.solutionIndex - 1);
+        } else if (e.key === 'ArrowRight' && state.mode === 'solutions') {
+          e.preventDefault();
+          showSolution(state.solutionIndex + 1);
+        } else if (e.key === ' ' && state.mode === 'watch') {
+          e.preventDefault();
+          vizPlayToggle();
+        } else if (e.key === 'Escape') {
+          state.selectedQueen = null;
+          state.hoverQueen = null;
+          drawRays();
+        } else if ((e.key === 'r' || e.key === 'R') && state.mode === 'solutions') {
+          if (state.solutions.length) {
+            showSolution(Math.floor(Math.random() * state.solutions.length));
+          }
+        }
+      });
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // Init
+    // ═══════════════════════════════════════════════════════════
+    function init() {
+      initTheme();
+      bindEvents();
+      updateModeUI();
+
+      const hash = parseHash();
+      const storedN = localStorage.getItem('nqueens-n');
+      const storedAlgo = localStorage.getItem('nqueens-algo');
+
+      if (storedAlgo === 'classic' || storedAlgo === 'bitmask') {
+        state.algorithm = storedAlgo;
+        els.algoSelect.value = storedAlgo;
+        els.algoDesc.textContent = ALGO_DESC[storedAlgo];
+      }
+      if (hash && hash.algo) {
+        state.algorithm = hash.algo === 'classic' ? 'classic' : 'bitmask';
+        els.algoSelect.value = state.algorithm;
+        els.algoDesc.textContent = ALGO_DESC[state.algorithm];
+      }
+
+      let startN = 8;
+      if (hash && hash.n >= 1 && hash.n <= 15) startN = hash.n;
+      else if (storedN) startN = Math.max(1, Math.min(15, +storedN || 8));
+
+      // set n and solve
+      state.n = startN;
+      els.nSlider.value = startN;
+      els.nDisplay.textContent = startN;
+      buildNChips();
+
+      const t0 = performance.now();
+      const raw = state.algorithm === 'bitmask' ? solveBitmaskAll(startN) : solveClassicAll(startN);
+      const ms = performance.now() - t0;
+      els.statTime.textContent = `${ms.toFixed(1)} ms`;
+      state.rawSolutions = raw;
+      applySolutionFilter();
+      const startIdx = hash && hash.s != null ? hash.s : 0;
+      showSolution(startIdx);
+
+      if (startN === 2 || startN === 3) {
+        toast(`n=${startN} has no solutions`);
+      }
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>
